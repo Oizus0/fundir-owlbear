@@ -1,0 +1,1 @@
+{"name":"Fundir","version":"0.1.0","manifest_version":1,"description":"Funde desenhos e imagens, com backup dos originais e desfazer.","icon":"./icon.svg","background_url":"./index.html?background=1","action":{"title":"Fundir","icon":"./icon.svg","popover":"./index.html","height":620,"width":390}}
