@@ -1,5 +1,5 @@
 export const KEY='io.github.oizus0.fundir/backup';
-export function collect(selected,all){
+export function collect(selected,all,vector=false){
  const ids=new Set(selected);let change=true;while(change){change=false;for(const i of all)if(i.attachedTo&&ids.has(i.attachedTo)&&!ids.has(i.id)){ids.add(i.id);change=true;}}
  const items=all.filter(i=>ids.has(i.id));
  if(selected.some(id=>!items.some(i=>i.id===id)))throw Error('A seleção mudou. Selecione os objetos novamente.');
@@ -10,7 +10,7 @@ export function collect(selected,all){
  if(new Set(items.map(i=>i.visible)).size>1)throw Error('Não misture objetos visíveis e ocultos na mesma fusão.');
  // An unselected item between selected z-indices cannot retain its stacking relationship.
  const low=Math.min(...items.map(i=>i.zIndex)),high=Math.max(...items.map(i=>i.zIndex));
- if(all.some(i=>!ids.has(i.id)&&i.layer===items[0].layer&&i.zIndex>low&&i.zIndex<high))throw Error('Há peças não selecionadas entre estas peças na ordem de sobreposição. Inclua-as ou ajuste a ordem primeiro.');
+ if(!vector&&all.some(i=>!ids.has(i.id)&&i.layer===items[0].layer&&i.zIndex>low&&i.zIndex<high))throw Error('Há peças não selecionadas entre estas peças na ordem de sobreposição. Inclua-as ou ajuste a ordem primeiro.');
  return structuredClone(items.sort((a,b)=>a.zIndex-b.zIndex));
 }
 export function unchanged(before,after){const map=new Map(after.map(i=>[i.id,i]));return before.every(i=>JSON.stringify(i)===JSON.stringify(map.get(i.id)));}
