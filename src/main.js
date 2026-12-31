@@ -24,16 +24,42 @@ async function restore(record){
  if(present.length)await OBR.scene.items.deleteItems(present.map(i=>i.id));
  await save({...record,status:'restored'});await OBR.player.select(record.items.map(i=>i.id));say('Fusão desfeita. Objetos, identificadores, metadados e anexos restaurados na posição original.');
 }
+async function readSelection(selection,scene){
+ const shared=OBR.scene.items;
+ let all=await shared.getItems();
+ let index=new Set(all.map(i=>i.id));
+ if(selection.every(id=>index.has(id)))return all;
+ await new Promise(resolve=>setTimeout(resolve,180));
+ await checkScene(scene);
+ all=await shared.getItems();
+ index=new Set(all.map(i=>i.id));
+ const missing=selection.filter(id=>!index.has(id));
+ if(!missing.length)return all;
+ // Never build a composite from a partial scene if shared reads disagree.
+ const direct=await shared.getItems(missing);
+ if(direct.length){
+  await checkScene(scene);
+  all=await shared.getItems();
+  index=new Set(all.map(i=>i.id));
+  if(selection.every(id=>index.has(id)))return all;
+  throw Error('A leitura por ID e a lista da cena divergem. Nenhum original foi removido. Reabra a cena e tente novamente.');
+ }
+ const local=await OBR.scene.local.getItems(missing);
+ await checkScene(scene);
+ const kept=selection.filter(id=>index.has(id));
+ const counts=missing.length+' de '+selection.length+' ficaram de fora ('+local.length+' locais, '+(missing.length-local.length)+' não encontrados).';
+ if(kept.length<2)throw Error(counts+' Selecione pelo menos dois itens compartilhados.');
+ await OBR.player.select(kept,true);
+ const message=counts+' Nada foi fundido. Clique em Fundir novamente para usar os '+kept.length+' selecionados.';
+ say(message);
+ await OBR.notification.show(message,'INFO');
+ return null;
+}
 async function merge(ids){
  const selection=[...new Set(ids||await OBR.player.getSelection()||[])];
  const scene=await sceneKey();
- let all=await OBR.scene.items.getItems();
- const found=new Set(all.map(i=>i.id));
- if(selection.some(id=>!found.has(id))){
-  await new Promise(resolve=>setTimeout(resolve,180));
-  await checkScene(scene);
-  all=await OBR.scene.items.getItems();
- }
+ const all=await readSelection(selection,scene);
+ if(!all)return;
  const items=collect(selection,all,true);
  if(items.every(drawing)){
   const id=crypto.randomUUID(),outputs=compose(items,all,id,buildPath);

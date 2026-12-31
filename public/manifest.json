@@ -1,14 +1,14 @@
 {
   "name": "Fundir",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "manifest_version": 1,
   "description": "Funde desenhos e imagens, com backup dos originais e desfazer.",
   "icon": "https://oizus0.github.io/fundir-owlbear/icon.svg",
-  "background_url": "https://oizus0.github.io/fundir-owlbear/index.html?background=1&v=021",
+  "background_url": "https://oizus0.github.io/fundir-owlbear/index.html?background=1&v=022",
   "action": {
     "title": "Fundir",
     "icon": "https://oizus0.github.io/fundir-owlbear/icon.svg",
-    "popover": "https://oizus0.github.io/fundir-owlbear/index.html?v=021",
+    "popover": "https://oizus0.github.io/fundir-owlbear/index.html?v=022",
     "height": 620,
     "width": 390
   }
