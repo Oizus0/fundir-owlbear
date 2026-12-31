@@ -1,6 +1,7 @@
 import OBR,{buildPath,buildImage,buildImageUpload} from '@owlbear-rodeo/sdk';
 import {KEY,collect,difference,unchanged,missingOriginals} from './model.js';
-import {compose,drawing} from './vector.js';
+import {plan,linked} from './layers.js';
+import {drawing} from './vector.js';
 import {raster} from './render.js';
 import {save,load,records} from './storage.js';
 const SCENE='io.github.oizus0.fundir/scene';let busy=false,bus;
@@ -60,29 +61,31 @@ async function merge(ids){
  const scene=await sceneKey();
  const all=await readSelection(selection,scene);
  if(!all)return;
- const items=collect(selection,all,true);
- if(items.every(drawing)){
-  const id=crypto.randomUUID(),outputs=compose(items,all,id,buildPath);
+ const {items,groups,skipped}=plan(selection,all,await OBR.scene.local.getItems());
+ const active=items.map(i=>i.id);
+ const note=skipped?' Itens preservados fora da fusão: '+skipped+'.':'';
+ if(groups.length>1||items.every(drawing)){
+  const id=crypto.randomUUID(),outputs=linked(groups,all,id,buildPath);
   const generated=outputs.map(o=>o.id),record={version:1,id,scene,createdAt:Date.now(),items,status:'inserting',mergedId:generated[0],generated};
   await checkScene(scene);
   const current=await OBR.scene.items.getItems();
   const change=difference(items,current);
   if(change)throw Error(change+' Nenhum desenho foi removido.');
-  if(collect(selection,current,true).length!==items.length)throw Error('Os anexos mudaram. Nenhum desenho foi removido.');
+  if(plan(active,current,await OBR.scene.local.getItems()).items.length!==items.length)throw Error('Os anexos mudaram. Nenhum desenho foi removido.');
   await save(record);await checkScene(scene);
   await OBR.scene.items.addItems(outputs);
   await checkScene(scene);
   const after=await OBR.scene.items.getItems(),index=new Map(after.map(i=>[i.id,i]));
   const changed=difference(items,after);
-  if(generated.some(k=>index.get(k)?.metadata?.[KEY]!==id)||changed||collect(selection,after,true).length!==items.length)throw Error((changed||'Não foi possível confirmar a fusão e seus anexos.')+' Use Recuperar operação interrompida.');
+  if(generated.some(k=>index.get(k)?.metadata?.[KEY]!==id)||changed||plan(active,after,await OBR.scene.local.getItems()).items.length!==items.length)throw Error((changed||'Não foi possível confirmar a fusão e seus anexos.')+' Use Recuperar operação interrompida.');
   record.status='removing';await save(record);
   await checkScene(scene);
   try{await OBR.scene.items.deleteItems(items.map(i=>i.id));}catch{throw Error('Use Recuperar operação interrompida para restaurar os desenhos.');}
   record.status='merged';await save(record);
   await OBR.player.select(generated,true);
-  const message=items.length+' desenhos → '+outputs.length+(outputs.length===1?' desenho composto.':' partes vinculadas.');say(message);void OBR.notification.show(message,'INFO');return;
+  const message=items.length+(items.every(drawing)?' desenhos':' itens')+' → '+outputs.length+(outputs.length===1?' desenho composto.':' partes vinculadas.')+note;say(message);void OBR.notification.show(message,'INFO');return;
  }
- collect(selection,all);
+ collect(active,all);
  say(`Compondo ${items.length} objetos…`);
  const dpi=await OBR.scene.grid.getDpi(),bounds=await OBR.scene.items.getItemBounds(items.map(i=>i.id));
  const result=await raster(items,bounds,dpi,Number(localStorage.getItem('fundir/resolution')||4096));
@@ -93,18 +96,18 @@ async function merge(ids){
  await OBR.assets.uploadImages([buildImageUpload(new File([result.blob],name+'.png',{type:'image/png'})).name(name).build()],'PROP');
  const choices=await OBR.assets.downloadImages(false,name,'PROP');
  if(choices.length!==1||choices[0].name.replace(/\.png$/i,'')!==name){say('Fusão cancelada. Os originais continuam intactos.');return;}
- await checkScene(scene);const fresh=await OBR.scene.items.getItems();if(!unchanged(items,fresh))throw Error('Um original mudou enquanto a imagem era salva. Nada foi removido; tente fundir novamente.');
+ await checkScene(scene);const fresh=await OBR.scene.items.getItems();if(!unchanged(items,fresh)||plan(active,fresh,await OBR.scene.local.getItems()).items.length!==items.length)throw Error('Um original mudou enquanto a imagem era salva. Nada foi removido; tente fundir novamente.');
  const chosen=choices[0];
  const fused=buildImage(chosen.image,{dpi,offset:{x:0,y:0}}).id(record.mergedId).name('Fusão · '+items.length+' objetos').position({x:result.x,y:result.y}).scale({x:result.width/result.scale/chosen.image.width,y:result.height/result.scale/chosen.image.height}).layer(items[0].layer).zIndex(Math.max(...items.map(i=>i.zIndex))).visible(items[0].visible).locked(items.every(i=>i.locked)).metadata({[KEY]:id}).build();
  fused.disableAutoZIndex=true;record.fused=fused;record.status='inserting';await save(record);
  await OBR.scene.items.addItems([fused]);await checkScene(scene);
- const inserted=await OBR.scene.items.getItems();if(!inserted.some(i=>i.id===fused.id)||!unchanged(items,inserted)){
+ const inserted=await OBR.scene.items.getItems();if(!inserted.some(i=>i.id===fused.id)||!unchanged(items,inserted)||plan(active,inserted,await OBR.scene.local.getItems()).items.length!==items.length){
    await OBR.scene.items.deleteItems([fused.id]);throw Error('A cena mudou durante a fusão. Os originais foram mantidos.');
  }
  record.status='removing';await save(record);
  try{await OBR.scene.items.deleteItems(items.map(i=>i.id));await checkScene(scene);const remaining=await OBR.scene.items.getItems();if(items.some(i=>remaining.some(j=>j.id===i.id)))throw Error('Remoção incompleta.');}
  catch(e){say('A operação foi interrompida. Use Recuperar operação interrompida nesta cena. O backup está salvo.');throw Error('Fusão interrompida: '+e.message+' Use o botão de recuperação.');}
- record.status='merged';await save(record);await OBR.player.select([fused.id]);say(`${items.length} objetos fundidos. Selecione a imagem e clique em Desfazer fusão para restaurá-los. Exporte o backup para guardá-lo fora deste navegador.`);
+ record.status='merged';await save(record);await OBR.player.select([fused.id]);say(`${items.length} objetos fundidos. Selecione a imagem e clique em Desfazer fusão para restaurá-los. Exporte o backup para guardá-lo fora deste navegador.`+note);
 }
 async function undo(ids){const selection=ids||await OBR.player.getSelection()||[];const selected=await OBR.scene.items.getItems(selection);const merged=selected.filter(i=>i.metadata?.[KEY]);if(!merged.length||new Set(merged.map(i=>i.metadata[KEY])).size!==1)throw Error('Selecione uma fusão.');const record=await load(merged[0].metadata[KEY]);if(!record)throw Error('Este navegador não tem os originais. Importe o backup exportado pelo GM que fez a fusão.');if(merged.some(i=>!(record.generated||[record.mergedId]).includes(i.id)))throw Error('Selecione a fusão original, não uma cópia.');await restore(record);}
 $('merge').onclick=()=>run(()=>merge());$('undo').onclick=()=>run(()=>undo());

@@ -6,6 +6,22 @@ try{
  const page=await browser.newPage({viewport:{width:420,height:760}});const originals=[{...base,id:'a',zIndex:1},{...base,id:'b',zIndex:2,position:{x:100,y:0},style:{...base.style,fillColor:'#0000ff'}}];
  await page.addInitScript(items=>window.initialItems=items,originals);await page.goto('http://127.0.0.1:5196/?background=1');
  await page.waitForFunction(()=>window.menus.length===2);
+ const mixed=['MAP','MAP','DRAWING','DRAWING','FOG','DRAWING','PROP','CONTROL','ATTACHMENT'].map((layer,n)=>({...base,id:'m'+n,zIndex:n,layer,visible:n!==2&&n!==3,position:{x:200*n,y:0}}));
+ mixed[5].metadata={'com.battle-system.smoke/isVisionLine':true};
+ mixed[7].attachedTo='m6';
+ mixed[8].type='IMAGE';
+ await page.evaluate(arr=>{window.items=arr;window.selection=arr.map(i=>i.id);},mixed);
+ await page.locator('#merge').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('partes vinculadas'),null,{timeout:4000});
+ const state=await page.evaluate(()=>window.items);
+ assert.deepEqual(state.slice(0,4),mixed.slice(4,8));
+ assert.deepEqual(state.slice(4).map(i=>[i.layer,i.visible,i.type]),[['MAP',true,'PATH'],['DRAWING',false,'PATH'],['ATTACHMENT',true,'IMAGE']]);
+ assert.ok(state.slice(5).every(i=>i.attachedTo===state[4].id&&i.disableAttachmentBehavior.includes('VISIBLE')));
+ await page.evaluate(()=>window.selection=[window.items[5].id]);
+ await page.locator('#undo').click();
+ await page.waitForFunction(()=>window.items.length===9);
+ assert.deepEqual(await page.evaluate(()=>window.items.slice().sort((a,b)=>a.zIndex-b.zIndex)),mixed);
+ console.log('PASS: múltiplas camadas, ocultos, imagens, neblina, metadados Smoke e anexos, desfazer completo.');
  await page.evaluate(base=>{
   window.items=Array.from({length:2577},(_,i)=>({...base,id:'item'+i,zIndex:i,position:{x:i*150,y:0}}));
   window.locals=Array.from({length:4},(_,i)=>({id:'other'+i}));

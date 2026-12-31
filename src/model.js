@@ -8,8 +8,8 @@ export function collect(selected,all,vector=false){
  if(items.length<2)throw Error('Selecione pelo menos dois objetos.');
  if(items.some(i=>i.attachedTo&&!ids.has(i.attachedTo)))throw Error('Selecione também o objeto ao qual esse anexo está preso.');
  if(items.some(i=>i.metadata?.[KEY]))throw Error('Desfaça a fusão anterior antes de fundir novamente.');
- if(new Set(items.map(i=>i.layer)).size>1)throw Error('Selecione objetos de uma mesma camada. Isso evita alterar a sobreposição com outras peças.');
- if(new Set(items.map(i=>i.visible)).size>1)throw Error('Não misture objetos visíveis e ocultos na mesma fusão.');
+ if(!vector&&new Set(items.map(i=>i.layer)).size>1)throw Error('Selecione objetos de uma mesma camada. Isso evita alterar a sobreposição com outras peças.');
+ if(!vector&&new Set(items.map(i=>i.visible)).size>1)throw Error('Não misture objetos visíveis e ocultos na mesma fusão.');
  // An unselected item between selected z-indices cannot retain its stacking relationship.
  const low=Math.min(...items.map(i=>i.zIndex)),high=Math.max(...items.map(i=>i.zIndex));
  if(!vector&&all.some(i=>!ids.has(i.id)&&i.layer===items[0].layer&&i.zIndex>low&&i.zIndex<high))throw Error('Há peças não selecionadas entre estas peças na ordem de sobreposição. Inclua-as ou ajuste a ordem primeiro.');
