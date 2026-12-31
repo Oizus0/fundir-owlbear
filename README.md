@@ -1,4 +1,4 @@
-# Fundir 0.2.0 para Owlbear Rodeo
+# Fundir 0.2.1 para Owlbear Rodeo
 
 Como GM, selecione pelo menos dois desenhos da mesma camada e com a mesma visibilidade. Use **Fundir** no menu da seleção ou **Fundir seleção** no painel. Faça o primeiro teste numa cópia da cena.
 

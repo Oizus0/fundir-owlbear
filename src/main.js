@@ -1,5 +1,5 @@
 import OBR,{buildPath,buildImage,buildImageUpload} from '@owlbear-rodeo/sdk';
-import {KEY,collect,unchanged,missingOriginals} from './model.js';
+import {KEY,collect,difference,unchanged,missingOriginals} from './model.js';
 import {compose,drawing} from './vector.js';
 import {raster} from './render.js';
 import {save,load,records} from './storage.js';
@@ -25,18 +25,30 @@ async function restore(record){
  await save({...record,status:'restored'});await OBR.player.select(record.items.map(i=>i.id));say('Fusão desfeita. Objetos, identificadores, metadados e anexos restaurados na posição original.');
 }
 async function merge(ids){
- const scene=await sceneKey(),all=await OBR.scene.items.getItems(),selection=ids||await OBR.player.getSelection()||[];
+ const selection=[...new Set(ids||await OBR.player.getSelection()||[])];
+ const scene=await sceneKey();
+ let all=await OBR.scene.items.getItems();
+ const found=new Set(all.map(i=>i.id));
+ if(selection.some(id=>!found.has(id))){
+  await new Promise(resolve=>setTimeout(resolve,180));
+  await checkScene(scene);
+  all=await OBR.scene.items.getItems();
+ }
  const items=collect(selection,all,true);
  if(items.every(drawing)){
   const id=crypto.randomUUID(),outputs=compose(items,all,id,buildPath);
   const generated=outputs.map(o=>o.id),record={version:1,id,scene,createdAt:Date.now(),items,status:'inserting',mergedId:generated[0],generated};
-  await save(record);await checkScene(scene);
+  await checkScene(scene);
   const current=await OBR.scene.items.getItems();
-  if(!unchanged(items,current)||collect(selection,current,true).length!==items.length)throw Error('A seleção mudou. Tente novamente.');
+  const change=difference(items,current);
+  if(change)throw Error(change+' Nenhum desenho foi removido.');
+  if(collect(selection,current,true).length!==items.length)throw Error('Os anexos mudaram. Nenhum desenho foi removido.');
+  await save(record);await checkScene(scene);
   await OBR.scene.items.addItems(outputs);
   await checkScene(scene);
   const after=await OBR.scene.items.getItems(),index=new Map(after.map(i=>[i.id,i]));
-  if(generated.some(k=>index.get(k)?.metadata?.[KEY]!==id)||!unchanged(items,after)||collect(selection,after,true).length!==items.length)throw Error('A cena mudou. Use Recuperar operação interrompida.');
+  const changed=difference(items,after);
+  if(generated.some(k=>index.get(k)?.metadata?.[KEY]!==id)||changed||collect(selection,after,true).length!==items.length)throw Error((changed||'Não foi possível confirmar a fusão e seus anexos.')+' Use Recuperar operação interrompida.');
   record.status='removing';await save(record);
   await checkScene(scene);
   try{await OBR.scene.items.deleteItems(items.map(i=>i.id));}catch{throw Error('Use Recuperar operação interrompida para restaurar os desenhos.');}

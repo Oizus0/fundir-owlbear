@@ -6,11 +6,15 @@ try{
  const page=await browser.newPage({viewport:{width:420,height:760}});const originals=[{...base,id:'a',zIndex:1},{...base,id:'b',zIndex:2,position:{x:100,y:0},style:{...base.style,fillColor:'#0000ff'}}];
  await page.addInitScript(items=>window.initialItems=items,originals);await page.goto('http://127.0.0.1:5196/?background=1');
  await page.waitForFunction(()=>window.menus.length===2);
- await page.evaluate(()=>{window.items[1].style.fillColor='#ff0000';for(const i of window.items)Object.assign(i.style,{strokeWidth:6,strokeColor:'#162536',strokeOpacity:.8,strokeDash:[8,4]});window.items[1].rotation=90;window.items[1].position.x=220;});
+ await page.evaluate(()=>window.rotateAt=2);
+ await page.locator('#merge').click();
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('rotation'));
+ assert.deepEqual(await page.evaluate(()=>window.items),originals);
+ await page.evaluate(()=>{window.shuffle=true;window.missingOnce=true;window.items[1].style.fillColor='#ff0000';for(const i of window.items)Object.assign(i.style,{strokeWidth:6,strokeColor:'#162536',strokeOpacity:.8,strokeDash:[8,4]});window.items[1].rotation=90;window.items[1].position.x=220;});
  await page.locator('#merge').click();await page.waitForFunction(()=>window.items.length===1);
  const path=await page.evaluate(()=>window.items[0]);assert.equal(path.type,'PATH');assert.equal(path.commands.filter(c=>c[0]===0).length,2);assert.deepEqual(path.commands[6],[1,220,90]);assert.equal(path.style.fillOpacity,.5);assert.equal(path.style.strokeWidth,6);assert.equal(path.style.strokeOpacity,.8);assert.deepEqual(path.style.strokeDash,[8,4]);assert.equal(path.style.strokeColor,'#162536');
  await page.locator('#undo').click();await page.waitForFunction(()=>window.items.length===2);
- await page.evaluate(arr=>{window.items=arr;window.items[1].position.x=30;},originals);
+ await page.evaluate(arr=>{window.shuffle=false;window.items=arr;window.items[1].position.x=30;},originals);
  await page.locator('#merge').click();await page.waitForFunction(()=>window.items.some(i=>i.attachedTo));
  assert.equal(await page.evaluate(()=>window.upload===undefined&&window.items[1].attachedTo===window.items[0].id),true);
  await page.locator('#undo').click();await page.waitForFunction(()=>window.items[0].id==='a');
